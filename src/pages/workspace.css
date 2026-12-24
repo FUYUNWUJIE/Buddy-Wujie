@@ -1,0 +1,194 @@
+.wb-page {
+  max-width: 1120px;
+  margin: auto;
+  padding: 32px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  font-size: 14px;
+}
+.wb-page h1 {
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+}
+.wb-page h2,
+.wb-primary,
+.wb-control,
+.wb-row,
+.wb-line {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.wb-page h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.wb-page h2 svg,
+.wb-row svg {
+  color: var(--brand-ink);
+  flex-shrink: 0;
+}
+.wb-page h3 {
+  font-size: 19px;
+  font-weight: 600;
+  margin-top: 16px;
+}
+.wb-page p,
+.wb-page small {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  line-height: 1.7;
+}
+.wb-page [role="alert"],
+.wb-page p.text-amber-500 {
+  color: #e49b47;
+}
+.wb-line {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.wb-line > a:not(.wb-total) {
+  font-size: 12px;
+  color: var(--brand-ink);
+}
+.wb-card {
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--foreground) 2.5%, var(--background));
+  border-radius: 16px;
+  padding: 20px;
+  min-width: 0;
+}
+.wb-summary {
+  background:
+    radial-gradient(
+      ellipse at top right,
+      color-mix(in srgb, var(--brand) 14%, transparent),
+      transparent 72%
+    ),
+    var(--card);
+  padding: 24px;
+}
+.wb-total strong {
+  display: block;
+  font-size: clamp(32px, 4.5vw, 50px);
+  font-weight: 650;
+  letter-spacing: -0.045em;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+.wb-chart {
+  width: 41%;
+  min-width: 180px;
+}
+.wb-bars {
+  display: flex;
+  height: 65px;
+  gap: 8px;
+  margin: 8px 0 22px;
+}
+.wb-bars div {
+  position: relative;
+  display: flex;
+  align-items: end;
+  flex: 1;
+}
+.wb-bars i {
+  background: linear-gradient(var(--brand), color-mix(in srgb, var(--brand) 36%, transparent));
+  border-radius: 4px;
+  width: 100%;
+}
+.wb-bars small {
+  position: absolute;
+  bottom: -22px;
+  width: 100%;
+  text-align: center;
+  font-size: 11px;
+}
+.wb-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding-top: 15px;
+  margin-top: 21px;
+  border-top: 1px solid var(--border);
+}
+.wb-metrics a + a {
+  border-left: 1px solid var(--border);
+  padding-left: 20px;
+}
+.wb-metrics b {
+  display: block;
+  font-size: 18px;
+  font-weight: 580;
+}
+.wb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 16px;
+}
+.wb-row {
+  border-top: 1px solid var(--border);
+  padding: 11px 0 0;
+  margin-top: 12px;
+  min-width: 0;
+  font-size: 13px;
+}
+.wb-row:hover,
+.wb-page a:hover {
+  color: var(--brand-ink);
+}
+.wb-control,
+.wb-primary {
+  font-size: 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  padding: 7px 10px;
+  background: var(--background);
+  max-width: 100%;
+  min-width: 0;
+}
+.wb-select {
+  position: relative;
+  max-width: 100%;
+}
+.wb-select select {
+  appearance: none;
+  padding-right: 30px;
+}
+.wb-select > svg {
+  pointer-events: none;
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.wb-primary {
+  background: var(--brand);
+  color: var(--brand-foreground);
+  font-weight: 600;
+}
+.wb-page button:enabled {
+  cursor: pointer;
+}
+.wb-page button:enabled:hover {
+  filter: brightness(1.13);
+  border-color: var(--brand);
+}
+.wb-page button:disabled {
+  opacity: 0.58;
+}
+.wb-control[aria-pressed="true"] {
+  color: var(--brand-ink);
+}
+@media (max-width: 820px) {
+  .wb-page {
+    padding: 20px;
+  }
+  .wb-card {
+    padding: 15px;
+  }
+  .wb-chart {
+    min-width: 150px;
+  }
+}

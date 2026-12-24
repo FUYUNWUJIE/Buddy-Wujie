@@ -1,4 +1,4 @@
-name: Windows build and release
+name: BuddySwitch desktop builds and releases
 on:
   push:
     branches: [main]
@@ -48,8 +48,50 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  macos:
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            target: aarch64-apple-darwin
+            arch: arm64
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      TARGET: ${{ matrix.target }}
+      ARCH: ${{ matrix.arch }}
+      npm_config_replace_registry_host: always
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: rustup target add "$TARGET"
+      - name: Build macOS app
+        run: npm run tauri build -- --target "$TARGET" --bundles app -- --locked
+      - name: Package and check ad-hoc signatures
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dmg-env"
+          "$RUNNER_TEMP/dmg-env/bin/pip" install 'dmgbuild==1.6.5'
+          export PATH="$RUNNER_TEMP/dmg-env/bin:$PATH"
+          bash scripts/package-mac.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: mac-${{ matrix.arch }}
+          path: mac-dist/*
+          if-no-files-found: error
+          retention-days: 7
+
   release:
-    needs: [test, windows]
+    needs: [test, windows, macos]
     if: github.repository == 'FUYUNWUJIE/BuddySwitch' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-2025
     permissions:
@@ -72,22 +114,29 @@ jobs:
           gh run download $env:GITHUB_RUN_ID -n windows-x64 -D bundle
           if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
           if (!(Test-Path "bundle/BuddySwitch_${v}_x64-setup.exe")) { throw 'Missing installer' }
-          npm ci --ignore-scripts
-      - name: Sign Windows update
+          foreach ($arch in 'arm64','x86_64') {
+            gh run download $env:GITHUB_RUN_ID -n "mac-$arch" -D bundle
+            if ($LASTEXITCODE -ne 0) { throw "Missing Mac build $arch" }
+          }
+          npm ci --ignore-scripts --replace-registry-host=always
+      - name: Sign Windows and macOS updates
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           if (!$env:TAURI_SIGNING_PRIVATE_KEY) { throw 'Missing updater signing key' }
           $v = $env:GITHUB_REF_NAME.Substring(1)
-          & .\node_modules\.bin\tauri.cmd signer sign "bundle/BuddySwitch_${v}_x64-setup.exe"
+          foreach ($suffix in 'x64-setup.exe','arm64.app.tar.gz','x86_64.app.tar.gz') {
+            & .\node_modules\.bin\tauri.cmd signer sign "bundle/BuddySwitch_${v}_$suffix"
+            if ($LASTEXITCODE -ne 0) { throw "Signing failed for $suffix" }
+          }
       - name: Verify signature and generate latest.json
-        run: node scripts/windows-release.mjs bundle
+        run: node scripts/windows-release.mjs bundle --mac
       - name: Publish complete release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $v = $env:GITHUB_REF_NAME.Substring(1)
-          $exe = "bundle/BuddySwitch_${v}_x64-setup.exe"
-          gh release create $env:GITHUB_REF_NAME --verify-tag --title "BuddySwitch $env:GITHUB_REF_NAME" --generate-notes $exe "$exe.sig" bundle/latest.json bundle/SHA256SUMS.txt
-
+          $assets = @(Get-ChildItem bundle -File | ForEach-Object { $_.FullName })
+          if ($assets.Count -ne 10) { throw 'Unexpected release files' }
+          gh release create $env:GITHUB_REF_NAME --verify-tag --title "BuddySwitch $env:GITHUB_REF_NAME" --notes-file docs/install.md --generate-notes @assets

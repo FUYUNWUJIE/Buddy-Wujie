@@ -1,8 +1,8 @@
-# BuddySwitch 5.0.1
+# BuddySwitch 5.0.2
 
-[下载 Windows x64 安装包](https://github.com/FUYUNWUJIE/BuddySwitch/releases/latest) · [自动构建记录](https://github.com/FUYUNWUJIE/BuddySwitch/actions/workflows/windows.yml)
+[下载 Windows / macOS 安装包](https://github.com/FUYUNWUJIE/BuddySwitch/releases/latest) · [自动构建记录](https://github.com/FUYUNWUJIE/BuddySwitch/actions/workflows/windows.yml)
 
-在 Releases 的 Assets 中选择以 x64-setup.exe 结尾的安装包。5.0.0 预览版使用占位地址，请先手动安装一次新版。5.0.1 起，桌面端启动后自动检查更新，可在设置中手动检查并确认升级。更新器会用内置公钥验证下载包。更新签名与 Windows 代码签名是两种独立机制。
+[安装教程与首次打开说明](docs/install.md) · Windows x64、Apple 芯片和 Intel Mac 分别提供独立安装包。
 
 BuddySwitch 是基于 Tauri 2、Rust、React 和 TypeScript 的本地多账号工作台。支持账号管理、关联会话、积分和 Token 统计、账号推荐及悬浮助手。功能范围与使用限制见 [预览版说明](docs/5.0-preview.md)。
 
@@ -49,9 +49,9 @@ npm run tauri build -- --bundles nsis
 
 项目沿用 MIT 许可，详见 [LICENSE](LICENSE)。保留 vendor-patched/indexmap 下的第三方声明和构建补丁。
 
-## Windows 自动构建与发布
+## 桌面端自动构建与发布
 
-- 向 main 推送代码时运行前端、Rust 核心测试并构建 Windows x64 NSIS 安装包，临时构建保留 7 天。拉取请求仅运行测试。
+- 向 main 推送代码时运行前端、Rust 核心测试并构建 Windows x64 和两种架构的 macOS 安装包，临时构建保留 7 天。拉取请求仅运行测试。
 - 发布前同步修改 package.json、package-lock.json、三个 Rust 包的版本、Cargo.lock 和 src-tauri/tauri.conf.json。确认主分支测试通过，再为对应提交推送 v主版本.次版本.修订号 格式的标签。
-- 仅本仓库的版本标签推送触发发布。测试与构建通过后，发布任务使用 GitHub Actions Secret TAURI_SIGNING_PRIVATE_KEY 签名，校验通过后上传安装包、签名、SHA256SUMS.txt 和 latest.json。加密私钥还需要 TAURI_SIGNING_PRIVATE_KEY_PASSWORD。
+- 仅本仓库的版本标签推送触发发布。测试与构建通过后，发布任务使用 GitHub Actions Secret TAURI_SIGNING_PRIVATE_KEY 签名，校验通过后上传安装包、Mac 更新归档、签名、SHA256SUMS.txt 和 latest.json。加密私钥还需要 TAURI_SIGNING_PRIVATE_KEY_PASSWORD。
 - 分叉项目需要替换更新源和公钥，并调整发布任务中的仓库限制。请勿提交签名私钥。

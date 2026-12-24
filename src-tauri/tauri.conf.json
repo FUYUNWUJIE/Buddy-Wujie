@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "BuddySwitch",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "identifier": "com.buddyswitch.app",
   "mainBinaryName": "BuddySwitch",
   "build": {
@@ -61,11 +61,9 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNBMDkwNUFCNzY3NUIxMDcKUldRSHNYVjJxd1VKT3JQSFArSUZUZmdTL0hzbFBoRFQ1V1V3eS80RGNUWjVOTVdsRmYxR01KbnMK",
       "endpoints": [
-        "https://github.com/buddyswitch/buddyswitch/releases/latest/download/latest.json",
-        "https://github.com/buddyswitch/buddyswitch/releases/latest/download/latest-{{target}}-{{arch}}.json",
-        "https://github.com/buddyswitch/buddyswitch/releases/latest/download/latest-macos-{{arch}}.json"
+        "https://github.com/FUYUNWUJIE/BuddySwitch/releases/latest/download/latest.json"
       ]
     }
   }

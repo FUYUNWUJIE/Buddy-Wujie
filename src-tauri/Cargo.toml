@@ -1,6 +1,6 @@
 [package]
 name = "wb-switch-rust"
-version = "5.0.0"
+version = "5.0.1"
 description = "BuddySwitch —— 多账号切换工作台（Rust/Tauri 版，基于 workbuddy-switch 改造）"
 authors = ["BuddySwitch maintainers"]
 edition = "2021"

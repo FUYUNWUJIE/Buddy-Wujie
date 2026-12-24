@@ -19,8 +19,8 @@ use crate::modules::config::{
 
 /// 应用当前版本（来自 Cargo.toml package.version）。
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const GITHUB_OWNER: &str = "buddyswitch";
-pub const GITHUB_REPO: &str = "buddyswitch";
+pub const GITHUB_OWNER: &str = "FUYUNWUJIE";
+pub const GITHUB_REPO: &str = "BuddySwitch";
 
 /// 成功结果缓存有效期（6 小时）。自动轮询（30 分钟）命中缓存，不发网络请求；
 /// 设置页手动检查传 force=true 绕过缓存强制刷新。
@@ -64,6 +64,12 @@ pub fn load_github_config() -> Value {
                 should_normalize = v.get("token").is_some();
             }
         }
+    }
+    // Replace the preview placeholder, preserving proxy and custom sources.
+    if owner.eq_ignore_ascii_case("buddyswitch") && repo.eq_ignore_ascii_case("buddyswitch") {
+        owner = GITHUB_OWNER.to_string();
+        repo = GITHUB_REPO.to_string();
+        should_normalize = true;
     }
     let normalized = json!({"owner": owner, "repo": repo, "proxy": proxy});
     if should_normalize {

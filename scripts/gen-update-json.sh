@@ -9,9 +9,9 @@ set -e
 cd "$(dirname "$0")/.." || exit 1
 
 # GitHub Actions 会注入 GITHUB_REPOSITORY="owner/repo"，CI 里自动指向当前仓库；
-# 本地手动执行时回退到 buddyswitch/buddyswitch（与 tauri.conf.json 的 updater endpoints
+# 本地手动执行时回退到 FUYUNWUJIE/BuddySwitch（与 tauri.conf.json 的 updater endpoints
 # 及 update.rs / update.ts 的 GITHUB_OWNER/GITHUB_REPO 保持一致）。也可显式传 $1 $2 覆盖。
-REPO_SLUG="${GITHUB_REPOSITORY:-buddyswitch/buddyswitch}"
+REPO_SLUG="${GITHUB_REPOSITORY:-FUYUNWUJIE/BuddySwitch}"
 OWNER="${1:-${REPO_SLUG%%/*}}"
 REPO="${2:-${REPO_SLUG##*/}}"
 VERSION="${UPDATE_VERSION:-$(grep '^version' src-tauri/Cargo.toml | head -1 | sed 's/.*"\(.*\)"/\1/')}"

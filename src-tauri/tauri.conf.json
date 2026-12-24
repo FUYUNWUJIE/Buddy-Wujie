@@ -1,9 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "BuddySwitch",
-  "version": "5.0.2",
-  "identifier": "com.buddyswitch.app",
-  "mainBinaryName": "BuddySwitch",
+  "productName": "Buddy-Wujie",
+  "version": "5.0.3",
+  "identifier": "com.buddywujie.app",
+  "mainBinaryName": "Buddy-Wujie",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -16,7 +16,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "BuddySwitch · 账号切换工作台",
+        "title": "Buddy-Wujie · 账号切换工作台",
         "width": 1000,
         "height": 720,
         "minWidth": 720,
@@ -60,7 +60,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNBMDkwNUFCNzY3NUIxMDcKUldRSHNYVjJxd1VKT3JQSFArSUZUZmdTL0hzbFBoRFQ1V1V3eS80RGNUWjVOTVdsRmYxR01KbnMK",
       "endpoints": [
-        "https://github.com/FUYUNWUJIE/BuddySwitch/releases/latest/download/latest.json"
+        "https://github.com/FUYUNWUJIE/Buddy-Wujie/releases/latest/download/latest.json"
       ]
     }
   }

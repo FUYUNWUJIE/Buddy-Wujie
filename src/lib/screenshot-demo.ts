@@ -784,7 +784,7 @@ export function screenshotDemoResponse(command: string, args?: Record<string, un
   const cliStatus: CodeBuddyCliStatus = { configured: true, settingsPresent: true, helperPresent: true, helperSupportsAccountIds: true, activeIndex, activeAccountId: activeAccount.id, activeAccountName: activeAccount.nickname, activeAccountVariant: accountVariant(activeAccount), accountCount: demoAccounts.length, statePath: "/demo/codebuddy-cli-state.json" };
   const config = rotateConfig();
   const rotateStatus: RotateStatus = { config, cliConfigured: true, activeAccountId: demoAccounts[0].id, activeAccountName: demoAccounts[0].nickname, lastCheckAt: atLocalTime(0, 9, 30), lastSwitchAt: atLocalTime(1, 16, 20) };
-  const githubConfig: GithubConfig = { owner: "buddyswitch", repo: "buddyswitch", proxy: "" };
+  const githubConfig: GithubConfig = { owner: "FUYUNWUJIE", repo: "Buddy-Wujie", proxy: "" };
   const groupClient = args?.client as SessionGroupClient | undefined;
   const groupScope = args?.variantScope === "ai" ? "ai" : args?.variantScope === "cn" ? "cn" : null;
   const demoGroups = groupClient ? buildDemoSessionGroups(groupClient, groupScope, demoAccounts) : [];
@@ -973,7 +973,7 @@ export function screenshotDemoResponse(command: string, args?: Record<string, un
     case "rotate_status": return rotateStatus;
     case "get_rotate_logs": return { logs: rotateLogs() };
     case "get_github_config": return githubConfig;
-    case "check_update": return { ok: true, current: "0.1.24", latest: "0.1.25", latestTag: "v0.1.25", hasUpdate: true, releaseName: "更新提示演示", releaseUrl: "https://github.com/buddyswitch/buddyswitch/releases/tag/v0.1.25" };
+    case "check_update": return { ok: true, current: "0.1.24", latest: "0.1.25", latestTag: "v0.1.25", hasUpdate: true, releaseName: "更新提示演示", releaseUrl: "https://github.com/FUYUNWUJIE/Buddy-Wujie/releases/latest" };
     case "get_launch_at_login_enabled": return true;
     case "switch_progress": return { running: false, progress: null };
     default: throw new Error(`演示模式缺少只读数据: ${command}`);

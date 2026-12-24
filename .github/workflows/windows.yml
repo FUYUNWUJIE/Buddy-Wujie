@@ -1,4 +1,4 @@
-name: BuddySwitch desktop builds and releases
+name: Buddy-Wujie desktop builds and releases
 on:
   push:
     branches: [main]
@@ -92,7 +92,7 @@ jobs:
 
   release:
     needs: [test, windows, macos]
-    if: github.repository == 'FUYUNWUJIE/BuddySwitch' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.repository == 'FUYUNWUJIE/Buddy-Wujie' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-2025
     permissions:
       contents: write
@@ -113,7 +113,7 @@ jobs:
           if ($v -notmatch '^\d+\.\d+\.\d+$' -or $env:GITHUB_REF_NAME -cne "v$v") { throw "Tag must match the app version" }
           gh run download $env:GITHUB_RUN_ID -n windows-x64 -D bundle
           if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
-          if (!(Test-Path "bundle/BuddySwitch_${v}_x64-setup.exe")) { throw 'Missing installer' }
+          if (!(Test-Path "bundle/Buddy-Wujie_${v}_x64-setup.exe")) { throw 'Missing installer' }
           foreach ($arch in 'arm64','x86_64') {
             gh run download $env:GITHUB_RUN_ID -n "mac-$arch" -D bundle
             if ($LASTEXITCODE -ne 0) { throw "Missing Mac build $arch" }
@@ -127,7 +127,7 @@ jobs:
           if (!$env:TAURI_SIGNING_PRIVATE_KEY) { throw 'Missing updater signing key' }
           $v = $env:GITHUB_REF_NAME.Substring(1)
           foreach ($suffix in 'x64-setup.exe','arm64.app.tar.gz','x86_64.app.tar.gz') {
-            & .\node_modules\.bin\tauri.cmd signer sign "bundle/BuddySwitch_${v}_$suffix"
+            & .\node_modules\.bin\tauri.cmd signer sign "bundle/Buddy-Wujie_${v}_$suffix"
             if ($LASTEXITCODE -ne 0) { throw "Signing failed for $suffix" }
           }
       - name: Verify signature and generate latest.json
@@ -139,4 +139,4 @@ jobs:
           $v = $env:GITHUB_REF_NAME.Substring(1)
           $assets = @(Get-ChildItem bundle -File | ForEach-Object { $_.FullName })
           if ($assets.Count -ne 10) { throw 'Unexpected release files' }
-          gh release create $env:GITHUB_REF_NAME --verify-tag --title "BuddySwitch $env:GITHUB_REF_NAME" --notes-file docs/install.md --generate-notes @assets
+          gh release create $env:GITHUB_REF_NAME --verify-tag --title "Buddy-Wujie $env:GITHUB_REF_NAME" --notes-file docs/install.md --generate-notes @assets

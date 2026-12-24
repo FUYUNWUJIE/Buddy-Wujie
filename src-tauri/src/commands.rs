@@ -608,7 +608,7 @@ pub async fn switch_account(
 #[tauri::command]
 pub fn buddy_open_workspace(app: tauri::AppHandle) {
     #[cfg(desktop)]
-    crate::tray::on_second_instance(&app, vec!["BuddySwitch".into()]);
+    crate::tray::on_second_instance(&app, vec!["Buddy-Wujie".into()]);
 }
 
 #[tauri::command]
@@ -619,7 +619,7 @@ pub async fn set_buddy_visible(app: tauri::AppHandle, visible: bool) -> Result<(
     }
     if !visible { return Ok(()) }
     let mut builder = WebviewWindowBuilder::new(&app, "buddy", WebviewUrl::App("index.html".into()))
-        .title("BuddySwitch · 桌面助手")
+        .title("Buddy-Wujie · 桌面助手")
         .inner_size(128., 138.)
         .transparent(true)
         .decorations(false)

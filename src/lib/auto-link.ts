@@ -4,8 +4,8 @@ import * as api from "./api";
 import { advanceRule, nextJobs, runBatch, type Rule } from "./bulk-link";
 import type { AccountMeta } from "./types";
 
-const key = "buddyswitch.auto-link.v1";
-export const linkedEvent = "buddyswitch:linked";
+const key = "buddy-wujie.auto-link.v1";
+export const linkedEvent = "buddy-wujie:linked";
 type Saved = Rule & { identities: string[]; error?: string };
 const listeners = new Set<() => void>();
 const desktop = typeof window !== "undefined" && api.isDesktop() && !api.isDemoMode();

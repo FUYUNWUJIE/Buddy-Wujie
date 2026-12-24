@@ -307,7 +307,7 @@ fn macos_code_main_patterns() -> Vec<String> {
 )]
 fn linux_cmdline_is_code(cmdline: &str) -> bool {
     let lower = cmdline.to_ascii_lowercase();
-    if lower.contains("wb-switch") || lower.contains("workbuddy-switch") || lower.contains("buddyswitch") {
+    if lower.contains("wb-switch") || lower.contains("workbuddy-switch") || lower.contains("buddy-wujie") || lower.contains("buddyswitch") {
         return false;
     }
     if lower.contains("crashpad") || lower.contains("--type=") {

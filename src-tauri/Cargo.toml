@@ -1,14 +1,14 @@
 [package]
 name = "wb-switch-rust"
-version = "5.0.2"
-description = "BuddySwitch —— 多账号切换工作台（Rust/Tauri 版，基于 workbuddy-switch 改造）"
-authors = ["BuddySwitch maintainers"]
+version = "5.0.3"
+description = "Buddy-Wujie —— 多账号切换工作台（Rust/Tauri 版，基于 workbuddy-switch 改造）"
+authors = ["Buddy-Wujie maintainers"]
 edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [[bin]]
-name = "BuddySwitch"
+name = "Buddy-Wujie"
 path = "src/main.rs"
 
 [lib]

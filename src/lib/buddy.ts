@@ -56,7 +56,7 @@ export const emptyInfo: BuddyInfo = {
   quota: quota([], {}), current: "", balance: "—", task: "正在读取状态",
   low: false, active: false, updating: false, time: "",
 };
-export const channelName = "buddyswitch-pet-v1";
+export const channelName = "buddy-wujie-pet-v1";
 export const enabledKey = "buddy.visible";
 export const nameKey = "buddy.name";
 export const positionKey = "buddy.position";

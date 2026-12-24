@@ -20,7 +20,7 @@ use crate::modules::config::{
 /// 应用当前版本（来自 Cargo.toml package.version）。
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const GITHUB_OWNER: &str = "FUYUNWUJIE";
-pub const GITHUB_REPO: &str = "BuddySwitch";
+pub const GITHUB_REPO: &str = "Buddy-Wujie";
 
 /// 成功结果缓存有效期（6 小时）。自动轮询（30 分钟）命中缓存，不发网络请求；
 /// 设置页手动检查传 force=true 绕过缓存强制刷新。
@@ -65,8 +65,10 @@ pub fn load_github_config() -> Value {
             }
         }
     }
-    // Replace the preview placeholder, preserving proxy and custom sources.
-    if owner.eq_ignore_ascii_case("buddyswitch") && repo.eq_ignore_ascii_case("buddyswitch") {
+    // Migrate only our legacy sources, preserving proxy and custom sources.
+    if repo.eq_ignore_ascii_case("buddyswitch")
+        && (owner.eq_ignore_ascii_case("buddyswitch") || owner.eq_ignore_ascii_case(GITHUB_OWNER))
+    {
         owner = GITHUB_OWNER.to_string();
         repo = GITHUB_REPO.to_string();
         should_normalize = true;
@@ -161,7 +163,7 @@ async fn fetch_manifest_version(
 ) -> Result<Value, String> {
     let mut headers = HashMap::new();
     headers.insert("Accept".to_string(), "application/json".to_string());
-    headers.insert("User-Agent".to_string(), "BuddySwitch".to_string());
+    headers.insert("User-Agent".to_string(), "Buddy-Wujie".to_string());
     let mut last_err = "更新清单解析失败".to_string();
     for url in updater_manifest_urls(owner, repo, std::env::consts::OS, std::env::consts::ARCH) {
         let resp = http_request_with_proxy(&url, "GET", None, Some(&headers), proxy).await;
@@ -189,7 +191,7 @@ async fn fetch_latest_tag(
     let url = format!("https://github.com/{owner}/{repo}/releases/latest");
     let mut headers = HashMap::new();
     headers.insert("Accept".to_string(), "text/html".to_string());
-    headers.insert("User-Agent".to_string(), "BuddySwitch".to_string());
+    headers.insert("User-Agent".to_string(), "Buddy-Wujie".to_string());
     let (status, resp_headers, body) =
         http_request_raw(&url, "GET", None, Some(&headers), proxy, false).await;
 
@@ -329,25 +331,25 @@ mod tests {
 
     #[test]
     fn updater_manifest_urls_macos_skips_duplicate_fallback() {
-        let urls = updater_manifest_urls("buddyswitch", "buddyswitch", "macos", "aarch64");
+        let urls = updater_manifest_urls(GITHUB_OWNER, GITHUB_REPO, "macos", "aarch64");
         assert_eq!(
             urls,
             vec![
-                "https://github.com/buddyswitch/buddyswitch/releases/latest/download/latest.json",
-                "https://github.com/buddyswitch/buddyswitch/releases/latest/download/latest-macos-aarch64.json",
+                "https://github.com/FUYUNWUJIE/Buddy-Wujie/releases/latest/download/latest.json",
+                "https://github.com/FUYUNWUJIE/Buddy-Wujie/releases/latest/download/latest-macos-aarch64.json",
             ]
         );
     }
 
     #[test]
     fn updater_manifest_urls_windows_keeps_macos_compat() {
-        let urls = updater_manifest_urls("buddyswitch", "buddyswitch", "windows", "x86_64");
+        let urls = updater_manifest_urls(GITHUB_OWNER, GITHUB_REPO, "windows", "x86_64");
         assert_eq!(
             urls,
             vec![
-                "https://github.com/buddyswitch/buddyswitch/releases/latest/download/latest.json",
-                "https://github.com/buddyswitch/buddyswitch/releases/latest/download/latest-windows-x86_64.json",
-                "https://github.com/buddyswitch/buddyswitch/releases/latest/download/latest-macos-x86_64.json",
+                "https://github.com/FUYUNWUJIE/Buddy-Wujie/releases/latest/download/latest.json",
+                "https://github.com/FUYUNWUJIE/Buddy-Wujie/releases/latest/download/latest-windows-x86_64.json",
+                "https://github.com/FUYUNWUJIE/Buddy-Wujie/releases/latest/download/latest-macos-x86_64.json",
             ]
         );
     }

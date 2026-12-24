@@ -1,7 +1,7 @@
 // 把客户端内置的更新源地址对齐到当前 GitHub 仓库，供 GitHub Actions 在构建前调用。
 //
 // 背景：tauri.conf.json 的 updater endpoints、update.rs / update.ts 的
-// GITHUB_OWNER/GITHUB_REPO 都是编译期常量，写死为 buddyswitch/buddyswitch。
+// GITHUB_OWNER/GITHUB_REPO 都是编译期常量，写死为 FUYUNWUJIE/Buddy-Wujie。
 // 若维护者把仓库建在别处，"检查更新"就会指向错误/404 地址。
 // 本脚本读取 GitHub Actions 注入的 GITHUB_REPOSITORY（= owner/repo），
 // 精确替换这三处常量，让 push 到任意仓库都能自动对齐。
@@ -42,13 +42,13 @@ function replace(file, pairs) {
 }
 
 replace("src-tauri/tauri.conf.json", [
-  ["github.com/buddyswitch/buddyswitch/", `github.com/${owner}/${repo}/`],
+  ["github.com/FUYUNWUJIE/Buddy-Wujie/", `github.com/${owner}/${repo}/`],
 ]);
 replace("crates/wb-switch-core/src/modules/update.rs", [
-  ['pub const GITHUB_OWNER: &str = "buddyswitch";', `pub const GITHUB_OWNER: &str = "${owner}";`],
-  ['pub const GITHUB_REPO: &str = "buddyswitch";', `pub const GITHUB_REPO: &str = "${repo}";`],
+  ['pub const GITHUB_OWNER: &str = "FUYUNWUJIE";', `pub const GITHUB_OWNER: &str = "${owner}";`],
+  ['pub const GITHUB_REPO: &str = "Buddy-Wujie";', `pub const GITHUB_REPO: &str = "${repo}";`],
 ]);
 replace("src/lib/update.ts", [
-  ['export const GITHUB_OWNER = "buddyswitch";', `export const GITHUB_OWNER = "${owner}";`],
-  ['export const GITHUB_REPO = "buddyswitch";', `export const GITHUB_REPO = "${repo}";`],
+  ['export const GITHUB_OWNER = "FUYUNWUJIE";', `export const GITHUB_OWNER = "${owner}";`],
+  ['export const GITHUB_REPO = "Buddy-Wujie";', `export const GITHUB_REPO = "${repo}";`],
 ]);

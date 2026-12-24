@@ -100,7 +100,8 @@ fn image_name_from_path_str(s: &str) -> &str {
 /// 本工具自身的映像名（忽略 .exe、大小写）。
 pub(crate) fn is_self_image_name(name: &str) -> bool {
     let stem = image_stem(image_name_from_path_str(name));
-    stem.eq_ignore_ascii_case("buddyswitch")
+    stem.eq_ignore_ascii_case("buddy-wujie")
+        || stem.eq_ignore_ascii_case("buddyswitch")
         || stem.eq_ignore_ascii_case("workbuddy-switch")
         || stem.eq_ignore_ascii_case("wb-switch")
 }
@@ -496,7 +497,7 @@ foreach ($hive in $unHives) {
     $dn = $_.GetValue('DisplayName')
     if (-not $dn) { return }
     $dnl = [string]$dn
-    if ($dnl -match 'buddyswitch|workbuddy-switch|wb-switch') { return }
+    if ($dnl -match 'buddy-wujie|buddyswitch|workbuddy-switch|wb-switch') { return }
     if ($dnl -notmatch '__DISPLAY_MATCH__') { return }
     $icon = $_.GetValue('DisplayIcon')
     if ($icon) { $out += [string]$icon }
@@ -651,7 +652,7 @@ pub(crate) fn filter_ps_rows(
         if pid == self_pid {
             continue;
         }
-        if args.contains("wb-switch") || args.contains("workbuddy-switch") || args.contains("buddyswitch") {
+        if args.contains("wb-switch") || args.contains("workbuddy-switch") || args.contains("buddy-wujie") || args.contains("buddyswitch") {
             continue;
         }
         if !ps_row_matches_any(&args, patterns) {
@@ -1291,7 +1292,7 @@ mod tests {
                 "workbuddy-switch.exe",
                 "wb-switch",
                 "WB-SWITCH.EXE",
-                "WorkBuddySwitch.exe",
+                "Buddy-Wujie.exe",
             ] {
                 assert!(
                     !is_workbuddy_image_name(name, variant),

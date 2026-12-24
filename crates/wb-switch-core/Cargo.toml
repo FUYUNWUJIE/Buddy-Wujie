@@ -1,8 +1,8 @@
 [package]
 name = "wb-switch-core"
-version = "5.0.2"
+version = "5.0.3"
 edition = "2021"
-description = "BuddySwitch 核心逻辑（账号/切换/会话/签到/更新），不依赖 Tauri，可被桌面端与 HTTP server 复用"
+description = "Buddy-Wujie 核心逻辑（账号/切换/会话/签到/更新），不依赖 Tauri，可被桌面端与 HTTP server 复用"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

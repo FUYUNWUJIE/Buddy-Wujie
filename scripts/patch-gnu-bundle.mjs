@@ -25,14 +25,14 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 // 仅本机 GNU 工具链构建需要修补。GitHub Actions 用 MSVC/官方工具链，
 // 产物位于 target/<triple>/release/，不在这里，直接整体跳过（否则 CI 会挂）。
-const gnuMainExe = path.join(root, "target", "release", "BuddySwitch.exe");
+const gnuMainExe = path.join(root, "target", "release", "Buddy-Wujie.exe");
 if (process.platform !== "win32" || !fs.existsSync(gnuMainExe)) {
   console.log("[patch-gnu-bundle] not a local GNU build, skip all patches");
   process.exit(0);
 }
 
 // 1) 主程序导入表修补（等长替换，保留字符串表其余部分）
-const exe = path.join(root, "target", "release", "BuddySwitch.exe");
+const exe = path.join(root, "target", "release", "Buddy-Wujie.exe");
 if (!fs.existsSync(exe)) {
   console.error("[patch-gnu-bundle] error: main exe not found:", exe);
   process.exit(1);

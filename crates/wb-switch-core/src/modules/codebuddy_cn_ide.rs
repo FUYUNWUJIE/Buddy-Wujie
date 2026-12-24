@@ -478,7 +478,7 @@ foreach ($hive in $unHives) {
     $dn = $_.GetValue('DisplayName')
     if (-not $dn) { return }
     $dnl = [string]$dn
-    if ($dnl -match 'buddyswitch|workbuddy-switch|wb-switch') { return }
+    if ($dnl -match 'buddy-wujie|buddyswitch|workbuddy-switch|wb-switch') { return }
     if ($dnl -notmatch 'CodeBuddy CN') { return }
     $icon = $_.GetValue('DisplayIcon')
     if ($icon) { $out += [string]$icon }
@@ -557,7 +557,7 @@ fn windows_cn_exe_path_resolved() -> Option<PathBuf> {
 )]
 fn linux_cmdline_is_codebuddy_cn(cmdline: &str) -> bool {
     let lower = cmdline.to_ascii_lowercase();
-    if lower.contains("wb-switch") || lower.contains("workbuddy-switch") || lower.contains("buddyswitch") {
+    if lower.contains("wb-switch") || lower.contains("workbuddy-switch") || lower.contains("buddy-wujie") || lower.contains("buddyswitch") {
         return false;
     }
     if lower.contains("crashpad") || lower.contains("--type=") {

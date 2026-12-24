@@ -10,7 +10,7 @@ assert.equal(JSON.parse(fs.readFileSync('package.json')).version, version);
 for (const file of ['src-tauri/Cargo.toml','crates/wb-switch-core/Cargo.toml','crates/wb-switch-server/Cargo.toml']) {
   assert.equal(fs.readFileSync(file,'utf8').match(/^version = "([^"]+)"/m)?.[1], version, file);
 }
-const repo = 'FUYUNWUJIE/BuddySwitch';
+const repo = 'FUYUNWUJIE/Buddy-Wujie';
 const base = 'https://github.com/' + repo + '/releases';
 assert.equal(config.plugins.updater.endpoints[0], base + '/latest/download/latest.json');
 if (process.env.GITHUB_ACTIONS) {
@@ -18,7 +18,7 @@ if (process.env.GITHUB_ACTIONS) {
   assert.equal(process.env.GITHUB_REF, 'refs/tags/v' + version);
 }
 const dir = process.argv[2] || 'target/release/bundle/nsis';
-const windows = 'BuddySwitch_' + version + '_x64-setup.exe';
+const windows = 'Buddy-Wujie_' + version + '_x64-setup.exe';
 const mac = process.argv.includes('--mac');
 const platforms = {};
 const checksums = [];
@@ -46,7 +46,7 @@ function verifyAsset(name,targets) {
 verifyAsset(windows,['windows-x86_64','windows-x86_64-nsis']);
 if (mac) {
   for (const [arch,rustArch] of [['arm64','aarch64'],['x86_64','x86_64']]) {
-    const prefix = 'BuddySwitch_' + version + '_' + arch;
+    const prefix = 'Buddy-Wujie_' + version + '_' + arch;
     verifyAsset(prefix+'.app.tar.gz',['darwin-'+rustArch,'darwin-'+rustArch+'-app']);
     const dmg = prefix+'.dmg';
     const bytes = fs.readFileSync(path.join(dir,dmg));
@@ -54,6 +54,6 @@ if (mac) {
     checksums.push(createHash('sha256').update(bytes).digest('hex')+'  '+dmg);
   }
 }
-const manifest = {version,notes:'BuddySwitch ' + version + (mac?' · Windows x64 / macOS Apple Silicon / Intel':' · Windows x64'),pub_date:new Date().toISOString(),platforms};
+const manifest = {version,notes:'Buddy-Wujie ' + version + (mac?' · Windows x64 / macOS Apple Silicon / Intel':' · Windows x64'),pub_date:new Date().toISOString(),platforms};
 fs.writeFileSync(path.join(dir,'latest.json'),JSON.stringify(manifest,null,2)+'\n');
 fs.writeFileSync(path.join(dir,'SHA256SUMS.txt'),checksums.join('\n')+'\n');

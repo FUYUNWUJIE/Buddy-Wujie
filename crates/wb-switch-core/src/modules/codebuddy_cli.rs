@@ -310,7 +310,7 @@ fn sync_cli_runtime_cache(settings: &Path, variant: WbVariant) -> Result<(), Str
 #[cfg_attr(all(target_os = "windows", not(test)), allow(dead_code))]
 fn is_codebuddy_cli_process_args(args: &str) -> bool {
     let lower = args.to_ascii_lowercase();
-    if lower.contains("wb-switch") || lower.contains("workbuddy-switch") || lower.contains("buddyswitch") {
+    if lower.contains("wb-switch") || lower.contains("workbuddy-switch") || lower.contains("buddy-wujie") || lower.contains("buddyswitch") {
         return false;
     }
     if lower.contains(".app/contents/") {

@@ -75,7 +75,7 @@ describe("webui httpCall URL 构造", () => {
 
     await expect(getStatus()).rejects.toHaveProperty(
       "message",
-      `无法连接 BuddySwitch 服务（${PAGE_ORIGIN}），请先运行 \`buddy-switch\``,
+      `无法连接 Buddy-Wujie 服务（${PAGE_ORIGIN}），请先启动 Buddy-Wujie`,
     );
   });
 
@@ -85,7 +85,7 @@ describe("webui httpCall URL 构造", () => {
 
     await expect(getStatus()).rejects.toHaveProperty(
       "message",
-      "无法连接 BuddySwitch 服务，请先运行 `buddy-switch`",
+      "无法连接 Buddy-Wujie 服务，请先启动 Buddy-Wujie",
     );
   });
 });

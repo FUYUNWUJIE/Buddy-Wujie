@@ -1,10 +1,14 @@
-# BuddySwitch 5.0.2
+# Buddy-Wujie 5.0.3
 
-[下载 Windows / macOS 安装包](https://github.com/FUYUNWUJIE/BuddySwitch/releases/latest) · [自动构建记录](https://github.com/FUYUNWUJIE/BuddySwitch/actions/workflows/windows.yml)
+[下载 Windows / macOS 安装包](https://github.com/FUYUNWUJIE/Buddy-Wujie/releases/latest) · [自动构建记录](https://github.com/FUYUNWUJIE/Buddy-Wujie/actions/workflows/windows.yml)
 
 [安装教程与首次打开说明](docs/install.md) · Windows x64、Apple 芯片和 Intel Mac 分别提供独立安装包。
 
-BuddySwitch 是基于 Tauri 2、Rust、React 和 TypeScript 的本地多账号工作台。支持账号管理、关联会话、积分和 Token 统计、账号推荐及悬浮助手。功能范围与使用限制见 [预览版说明](docs/5.0-preview.md)。
+Buddy-Wujie 是基于 Tauri 2、Rust、React 和 TypeScript 的本地多账号工作台。支持账号管理、关联会话、积分和 Token 统计、账号推荐及悬浮助手。功能范围与使用限制见 [预览版说明](docs/5.0-preview.md)。
+
+## 让 AI 助手安装
+
+> 请仅从 https://github.com/FUYUNWUJIE/Buddy-Wujie/releases/latest 下载 Buddy-Wujie。识别当前系统和芯片，选择对应的 Windows x64 EXE 或 macOS DMG，核对 SHA256SUMS.txt 后再安装。不要安装其他同名项目，不要关闭系统安全保护。找不到匹配的安装包就停止。
 
 ## 本地开发
 
@@ -34,7 +38,7 @@ npm run tauri build -- --bundles nsis
 
 助手汇总国内版和国际版的有限积分，不限量账号单独计数。查询不全时仅显示已查小计，面板内可刷新。当前账号的剩余积分不高于总量的 20% 时，助手会亮起暖色光圈。
 
-助手可显示 BuddySwitch 的复制、同步、切号等操作。WorkBuddy 运行时，助手只读当前账号近期会话的标题、状态和活动时间，不读取对话正文。仅有 active 标记的会话显示为近期活动。退出 BuddySwitch 或进入轻量模式时助手会一起关闭。
+助手可显示 Buddy-Wujie 的复制、同步、切号等操作。WorkBuddy 运行时，助手只读当前账号近期会话的标题、状态和活动时间，不读取对话正文。仅有 active 标记的会话显示为近期活动。退出 Buddy-Wujie 或进入轻量模式时助手会一起关闭。
 
 ## 一键关联 WorkBuddy 会话
 

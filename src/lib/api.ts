@@ -235,8 +235,8 @@ async function httpCall<T>(cmd: string, args?: Record<string, unknown>): Promise
     const origin = currentOrigin();
     throw new Error(
       origin
-        ? `无法连接 BuddySwitch 服务（${origin}），请先运行 \`buddy-switch\``
-        : `无法连接 BuddySwitch 服务，请先运行 \`buddy-switch\``,
+        ? `无法连接 Buddy-Wujie 服务（${origin}），请先启动 Buddy-Wujie`
+        : `无法连接 Buddy-Wujie 服务，请先启动 Buddy-Wujie`,
     );
   }
   const data = await res.json().catch(() => ({}));

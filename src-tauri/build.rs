@@ -16,7 +16,7 @@ fn main() {
                 let loader = "resources/WebView2Loader.dll";
                 let dest = build.parent().unwrap().join("WebView2Loader.dll");
                 if !dest.exists() || fs::read(&dest).ok() != fs::read(loader).ok() {
-                    fs::copy(loader, dest).expect("copy WebView2Loader.dll beside BuddySwitch");
+                    fs::copy(loader, dest).expect("copy WebView2Loader.dll beside Buddy-Wujie");
                 }
             }
         }

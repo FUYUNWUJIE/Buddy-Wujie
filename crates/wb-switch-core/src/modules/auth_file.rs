@@ -8,7 +8,7 @@ use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
 use crate::modules::account::{get_str, secret_value};
-use crate::modules::config::{atomic_write, backup_dir, now_ms, utc_iso};
+use crate::modules::config::{atomic_write, backup_dir, norm_ts, now_ms, utc_iso};
 use crate::modules::variant::WbVariant;
 
 /// WorkBuddy 官方认证文件路径（按档位，与 cockpit 一致）。
@@ -49,18 +49,21 @@ pub fn read_auth_file_at(path: &Path) -> Option<Value> {
     serde_json::from_str(&text).ok()
 }
 
-/// 切换前备份当前认证文件，返回备份路径。对照 server.py `backup_auth_file`。
-pub fn backup_auth_file(variant: WbVariant) -> Option<PathBuf> {
+/// 备份失败和原文件不存在必须区分。文件名包含随机后缀，避免同秒切换覆盖。
+pub(crate) fn backup_for_switch(variant: WbVariant) -> Result<Option<PathBuf>, String> {
     let path = auth_file_path(variant);
-    if !path.exists() {
-        return None;
+    if !path
+        .try_exists()
+        .map_err(|_| "无法检查原登录文件，已取消切换")?
+    {
+        return Ok(None);
     }
     let dir = backup_dir();
-    std::fs::create_dir_all(&dir).ok()?;
-    let ts = utc_iso();
+    std::fs::create_dir_all(&dir).map_err(|_| "无法创建备份目录，已取消切换")?;
+    let ts = format!("{}-{}", utc_iso(), uuid::Uuid::new_v4().simple());
     let dest = dir.join(variant.backup_file_name(&ts));
-    std::fs::copy(&path, &dest).ok()?;
-    Some(dest)
+    std::fs::copy(&path, &dest).map_err(|_| "备份当前登录失败，已取消切换")?;
+    Ok(Some(dest))
 }
 
 /// 从账号库记录构造官方 account 字段。对照 server.py `build_account_obj`。
@@ -120,7 +123,7 @@ pub fn build_auth_obj(acc: &Value) -> Value {
         .and_then(|v| v.as_str())
         .unwrap_or("Bearer")
         .to_string();
-    let expires_at = acc.get("expiresAt").and_then(|v| v.as_i64());
+    let expires_at = norm_ts(acc.get("expiresAt")).or_else(|| norm_ts(obj.get("expiresAt")));
     let now = now_ms();
 
     // token 可能是明文字符串或 WorkBuddy 5.6 加密信封：信封必须原样写回，
@@ -151,24 +154,73 @@ pub fn build_auth_obj(acc: &Value) -> Value {
             "expiresIn".to_string(),
             json!(((expires_at - now) / 1000).max(0)),
         );
-        let refresh_exp = raw
-            .and_then(|r| r.get("refreshExpiresAt"))
-            .and_then(|v| v.as_i64())
-            .unwrap_or(expires_at);
-        if !obj.contains_key("refreshExpiresAt") {
-            obj.insert("refreshExpiresAt".to_string(), json!(refresh_exp));
-        }
-        obj.insert(
-            "refreshExpiresIn".to_string(),
-            json!(((refresh_exp - now) / 1000).max(0)),
-        );
     } else {
         setdefault(&mut obj, "expiresIn", json!(0));
+    }
+    // 账号顶层值在刷新后更新，auth_raw 仍可能是首次扫码的旧快照。
+    if let Some(refresh_exp) = norm_ts(acc.get("refreshExpiresAt"))
+        .or_else(|| norm_ts(obj.get("refreshExpiresAt")))
+        .or_else(|| norm_ts(raw.and_then(|r| r.get("refreshExpiresAt"))))
+    {
+        obj.insert("refreshExpiresAt".into(), json!(refresh_exp));
+        obj.insert(
+            "refreshExpiresIn".into(),
+            json!((refresh_exp.saturating_sub(now) / 1000).max(0)),
+        );
+    } else {
         setdefault(&mut obj, "refreshExpiresIn", json!(0));
     }
     setdefault(&mut obj, "notBeforePolicy", json!(0));
     setdefault(&mut obj, "sessionState", json!(""));
     Value::Object(obj)
+}
+
+/// 进程退出后重新拍快照。若写后校验、退出标记清理或启动失败，只撤回本次写入，
+/// 不覆盖期间由用户或客户端建立的新登录。
+pub(crate) fn install_and_launch(
+    acc: &Value,
+    path: &Path,
+    launch: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let marker = logout_marker_path(path);
+    let read = |file: &Path| -> Result<Option<String>, String> {
+        match std::fs::read_to_string(file) {
+            Ok(s) => Ok(Some(s)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(_) => Err("无法读取原登录状态，已停止写入".into()),
+        }
+    };
+    let previous = read(path)?;
+    let previous_marker = read(&marker)?;
+    if let Some(content) = &previous {
+        if !serde_json::from_str::<Value>(content).is_ok_and(|v| v.is_object()) {
+            return Err("原登录文件格式异常，已停止写入".into());
+        }
+    }
+    let mut installed = None;
+    let result = write_tracked(acc, path, &mut installed).and_then(|_| launch());
+    let (Err(error), Some(ours)) = (&result, installed) else {
+        return result;
+    };
+    let rollback = || -> Result<(), String> {
+        if read(path)?.as_deref() != Some(ours.as_str()) {
+            return Err("登录文件已被其他进程更改，未覆盖新状态".into());
+        }
+        if let Some(content) = previous_marker {
+            if read(&marker)?.is_none() {
+                atomic_write(&marker, &content).map_err(|_| "恢复退出标记失败")?;
+            }
+        }
+        match previous {
+            Some(content) => atomic_write(path, &content),
+            None => std::fs::remove_file(path),
+        }
+        .map_err(|_| "恢复原登录文件失败".to_string())
+    };
+    match rollback() {
+        Ok(()) => Err(format!("{error}。已恢复切换前的本地登录文件")),
+        Err(reason) => Err(format!("{error}。{reason}，请在官方客户端检查登录状态")),
+    }
 }
 
 /// 把账号写入官方认证文件（原子写 + 写后校验）。对照 server.py `write_account_to_auth_file`。
@@ -177,6 +229,10 @@ pub fn write_account_to_auth_file(acc: &Value, variant: WbVariant) -> Result<(),
 }
 
 fn write_account_to_auth_file_at(acc: &Value, path: &Path) -> Result<(), String> {
+    write_tracked(acc, path, &mut None)
+}
+
+fn write_tracked(acc: &Value, path: &Path, installed: &mut Option<String>) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
@@ -237,6 +293,7 @@ fn write_account_to_auth_file_at(acc: &Value, path: &Path) -> Result<(), String>
         return Err(e.to_string());
     }
 
+    *installed = Some(content);
     // 写后校验：按值比较（token 可能是明文字符串，也可能是 WorkBuddy 5.6 加密信封对象）
     let written: Value =
         serde_json::from_str(&std::fs::read_to_string(path).map_err(|e| e.to_string())?)
@@ -513,10 +570,18 @@ mod tests {
         // 两个版本独立迁移，允许本机只有一个版本已创建新目录。
         for (variant, directory, file) in [
             (WbVariant::Cn, ".workbuddy/auth", "workbuddy-desktop.info"),
-            (WbVariant::Ai, ".workbuddy-ai/auth", "workbuddy-desktop-ai.info"),
+            (
+                WbVariant::Ai,
+                ".workbuddy-ai/auth",
+                "workbuddy-desktop-ai.info",
+            ),
         ] {
             let migrated = home.join(directory);
-            let expected = if migrated.is_dir() { migrated } else { home.join(legacy) };
+            let expected = if migrated.is_dir() {
+                migrated
+            } else {
+                home.join(legacy)
+            };
             assert_eq!(auth_file_path(variant), expected.join(file));
         }
     }
@@ -617,5 +682,68 @@ mod tests {
             WbVariant::Ai,
             "导入账号自带档位，无需依赖域名兜底"
         );
+    }
+
+    #[test]
+    fn refreshed_expiry_beats_stale_or_nested_snapshot() {
+        let now = now_ms();
+        let exp = now + 300_000;
+        let refresh = now + 6_000_000;
+        let auth = build_auth_obj(&json!({"expiresAt":exp,"refreshExpiresAt":refresh,
+            "auth_raw":{"auth":{"refreshExpiresAt":now - 1000}}}));
+        assert_eq!(auth["refreshExpiresAt"], refresh);
+        assert!(auth["refreshExpiresIn"].as_i64().unwrap() > 5900);
+        let old = build_auth_obj(
+            &json!({"expiresAt":exp,"auth_raw":{"auth":{"refreshExpiresAt":refresh}}}),
+        );
+        assert_eq!(old["refreshExpiresAt"], refresh);
+        let missing = build_auth_obj(&json!({"expiresAt":exp}));
+        assert!(missing.get("refreshExpiresAt").is_none());
+    }
+
+    #[test]
+    fn launch_failure_restores_original_and_marker_or_removes_first_login() {
+        let dir = TempAuthDir::new();
+        let path = dir.auth_path(WbVariant::Cn);
+        let marker = dir.marker_path(WbVariant::Cn);
+        let target = json!({"uid":"target","access_token":"test"});
+        for existing in [false, true] {
+            let old = r#"{"account":{"uid":"original"},"auth":{"test":true}}"#;
+            if existing {
+                std::fs::write(&path, old).unwrap();
+                std::fs::write(&marker, "logged-out").unwrap();
+            }
+            let error = install_and_launch(&target, &path, || {
+                assert!(!marker.exists());
+                assert_eq!(
+                    read_auth_file_at(&path).unwrap()["account"]["uid"],
+                    "target"
+                );
+                Err("模拟启动失败".into())
+            })
+            .unwrap_err();
+            assert!(error.contains("已恢复"));
+            assert_eq!(path.exists(), existing);
+            assert_eq!(marker.exists(), existing);
+            if existing {
+                assert_eq!(std::fs::read_to_string(&path).unwrap(), old);
+                assert_eq!(std::fs::read_to_string(&marker).unwrap(), "logged-out");
+            }
+        }
+    }
+
+    #[test]
+    fn rollback_does_not_overwrite_another_login() {
+        let dir = TempAuthDir::new();
+        let path = dir.auth_path(WbVariant::Cn);
+        let target = json!({"uid":"target","access_token":"test"});
+        let newer = r#"{"account":{"uid":"other"}}"#;
+        let error = install_and_launch(&target, &path, || {
+            std::fs::write(&path, newer).unwrap();
+            Err("启动失败".into())
+        })
+        .unwrap_err();
+        assert!(error.contains("未覆盖"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), newer);
     }
 }

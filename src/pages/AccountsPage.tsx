@@ -646,7 +646,8 @@ export default function AccountsPage() {
       } else {
         toast.success("Token 已刷新", { description: label });
       }
-      void fetchAll();
+      await fetchAll();
+      if (!res.needsRelogin) void refreshCredits([a.id]);
     } catch (e) {
       toast.error("Token 刷新失败", { description: api.asError(e) });
     }

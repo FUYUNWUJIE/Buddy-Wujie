@@ -1,4 +1,4 @@
-# Buddy-Wujie 5.0.3
+# Buddy-Wujie 5.0.4
 
 [下载 Windows / macOS 安装包](https://github.com/FUYUNWUJIE/Buddy-Wujie/releases/latest) · [自动构建记录](https://github.com/FUYUNWUJIE/Buddy-Wujie/actions/workflows/windows.yml)
 

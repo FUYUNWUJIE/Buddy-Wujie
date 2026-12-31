@@ -10,6 +10,13 @@ use std::path::Path;
 use crate::modules::config::{accounts_file, atomic_write, now_ms};
 use crate::modules::variant::WbVariant;
 
+// 同一进程中的账号变更必须覆盖整个读、改、写过程；原子 rename 只保证单次写入完整。
+static STORE_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+pub(crate) fn store_guard() -> std::sync::MutexGuard<'static, ()> {
+    STORE_WRITE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// 判断字段是否为 WorkBuddy 5.6 加密信封对象（`{$wbEncrypted, envelope}`）。
 ///
 /// 导出导入预览与采集共用同一判定，不要在调用方复制实现。
@@ -316,16 +323,84 @@ pub fn upsert_collected_account(accounts: &mut Vec<Value>, mut collected: Value)
     collected
 }
 
+/// 新账号允许创建账号库，但不能把暂时读不到或损坏的旧库当成空库写回。
+pub(crate) fn load_for_collection() -> std::io::Result<Vec<Value>> {
+    match std::fs::read(accounts_file()) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "账号库格式异常，已停止写入",
+            )
+        }),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+        Err(e) => Err(e),
+    }
+}
+
 /// 使用统一身份规则保存采集到的账号。
 pub fn save_collected_account(collected: Value) -> std::io::Result<Value> {
-    let mut accounts = load_accounts();
+    let _guard = store_guard();
+    let mut accounts = load_for_collection()?;
     let saved = upsert_collected_account(&mut accounts, collected);
     save_accounts(&accounts)?;
     Ok(saved)
 }
 
+/// 在等待网络响应时用户可能已重新扫码、删除、导入或编辑备注。
+/// 只对原登录会话提交刷新字段，不重新插入已删除的账号。
+pub(crate) fn same_login(a: &Value, b: &Value) -> bool {
+    variant_of(a) == variant_of(b)
+        && [
+            "id",
+            "uid",
+            "access_token",
+            "refresh_token",
+            "domain",
+            "expiresAt",
+            "refreshExpiresAt",
+            "refreshedAt",
+            "authorizedAt",
+            "needs_relogin",
+        ]
+        .iter()
+        .all(|key| a.get(*key) == b.get(*key))
+}
+
+pub(crate) fn commit_refresh(before: &Value, fresh: &Value) -> Result<Value, String> {
+    let _guard = store_guard();
+    let mut accounts = load_accounts();
+    let result = merge_refresh(&mut accounts, before, fresh)?;
+    save_accounts(&accounts).map_err(|_| "刷新结果无法保存，请检查本地存储".to_string())?;
+    Ok(result)
+}
+
+fn merge_refresh(accounts: &mut [Value], before: &Value, fresh: &Value) -> Result<Value, String> {
+    let row = accounts
+        .iter_mut()
+        .find(|a| same_login(a, before))
+        .ok_or_else(|| "账号已变更，已丢弃旧刷新结果".to_string())?;
+    let map = row.as_object_mut().ok_or("账号格式不正确")?;
+    for key in [
+        "access_token",
+        "refresh_token",
+        "expiresAt",
+        "refreshExpiresAt",
+        "refreshedAt",
+        "needs_relogin",
+        "needs_relogin_reason",
+    ] {
+        if let Some(value) = fresh.get(key) {
+            map.insert(key.into(), value.clone());
+        } else {
+            map.remove(key);
+        }
+    }
+    Ok(row.clone())
+}
+
 /// 按 id 覆盖；id 缺失或未命中时按 uid 回退覆盖，仍未命中则补 id 追加。
 pub fn upsert_account(updated: &Value) -> std::io::Result<()> {
+    let _guard = store_guard();
     let mut accounts = load_accounts();
     upsert_account_in(&mut accounts, updated);
     save_accounts(&accounts)
@@ -339,6 +414,7 @@ const NOTE_MAX_CHARS: usize = 24;
 /// 只触碰本地展示字段，不修改 uid / token / profile_raw 等官方数据。
 /// 先整体校验再写入，避免部分更新。返回更新后的 `account_meta`。
 pub fn update_account_display(account_id: &str, patch: &Value) -> Result<Value, String> {
+    let _guard = store_guard();
     let mut accounts = load_accounts();
     let updated = update_account_display_in(&mut accounts, account_id, patch)?;
     save_accounts(&accounts).map_err(|error| error.to_string())?;
@@ -504,6 +580,7 @@ pub fn build_auth_headers(account: &Value) -> HashMap<String, String> {
 
 /// 删除账号（按 id）。
 pub fn delete_account(account_id: &str) -> Result<(), String> {
+    let _guard = store_guard();
     delete_account_from_path(&accounts_file(), account_id)
 }
 
@@ -1178,6 +1255,24 @@ mod tests {
         upsert_account_in(&mut accounts, &refreshed);
         assert_eq!(accounts[0]["note"], "工作号");
         assert_eq!(accounts[0]["displayField"], "phone");
+    }
+
+    #[test]
+    fn stale_refresh_does_not_revert_reauthorization_or_restore_deleted_records() {
+        let before = json!({"id":"one","uid":"user","access_token":"before"});
+        let fresh = json!({"id":"one","uid":"user","access_token":"after"});
+        let other = json!({"id":"two","uid":"other"});
+        let mut rows = vec![before.clone(), other.clone()];
+        rows[0]["note"] = json!("edited");
+        merge_refresh(&mut rows, &before, &fresh).unwrap();
+        assert_eq!(rows[0]["note"], "edited");
+        assert_eq!(rows[0]["access_token"], "after");
+        let failed = json!({"needs_relogin":true});
+        assert!(merge_refresh(&mut rows, &before, &failed).is_err());
+        assert!(rows[0].get("needs_relogin").is_none());
+        rows.remove(0);
+        assert!(merge_refresh(&mut rows, &before, &fresh).is_err());
+        assert_eq!(rows, vec![other]);
     }
 }
 

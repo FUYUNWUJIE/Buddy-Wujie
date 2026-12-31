@@ -1,4 +1,4 @@
-//! 账号切换：备份 → 关进程 → 恢复/复制会话（可选）→ 写认证 → 启动。
+//! 账号切换：验证 → 备份 → 关进程 → 恢复/复制会话（可选）→ 写认证 → 启动。
 //!
 //! 对照 server.py `switch_account`。切换过程中通过进度回调向前端推送实时进度，
 //! 避免界面长时间无反馈被误认为卡死。core 不依赖 Tauri，进度回调由宿主适配
@@ -133,14 +133,102 @@ fn reject_session_writes_without_restart(
     (copy, sync)
 }
 
-/// 切换账号。
-///
-/// `copy_session_ids` 非空时按路径 B 复制勾选会话（新 id，云端可同步）；
-/// `sync_selections` 非空时把来源账号的新增内容同步到目标账号的关联会话（保留目标
-/// sessionId、标题与自定义标题）。两者共用同一把档位操作锁，顺序执行、不重复写入。
-pub fn switch_account(
-    progress_fn: Option<&ProgressFn>,
+static SWITCH_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn validate_target(acc: &Value, now: i64) -> Result<(), String> {
+    use crate::modules::config::norm_ts;
+    if acc["needs_relogin"] == true {
+        return Err("目标账号需要重新登录，请先重新授权再切换".into());
+    }
+    if account::get_str(acc, "uid").is_none()
+        || account::secret_value(acc, "access_token").is_none()
+    {
+        return Err("目标账号身份或登录凭据不完整，请重新授权".into());
+    }
+    if account::is_envelope(acc, "access_token")
+        && !match &acc["access_token"]["envelope"] {
+            Value::Object(fields) => !fields.is_empty(),
+            Value::String(text) => !text.trim().is_empty(),
+            _ => false,
+        }
+    {
+        return Err("本机加密登录信息不完整，请重新授权".into());
+    }
+    if let Some(domain) = account::get_str(acc, "domain") {
+        if !account::variant_of(acc).matches_domain(&domain) {
+            return Err("登录域与账号版本不匹配，已取消切换".into());
+        }
+    }
+    let exp = acc
+        .get("expiresAt")
+        .filter(|v| !v.is_null())
+        .or_else(|| {
+            acc.pointer("/auth_raw/auth/expiresAt")
+                .filter(|v| !v.is_null())
+        })
+        .or_else(|| acc.pointer("/auth_raw/expiresAt").filter(|v| !v.is_null()));
+    if exp.is_some() && !norm_ts(exp).is_some_and(|ts| ts > now) {
+        return Err("目标账号授权已过期或有效期异常，请刷新 Token 或重新授权".into());
+    }
+    Ok(())
+}
+
+/// 两个宿主共用前置检查。验证失败时不得关客户端、写会话或替换登录文件。
+pub async fn switch_account(
+    progress_fn: Option<ProgressFn>,
     account_id: &str,
+    restart: bool,
+    share_sessions: bool,
+    copy_session_ids: Vec<String>,
+    sync_selections: Vec<SyncSelection>,
+) -> Result<Value, String> {
+    use crate::modules::{config, credits, refresh};
+    let guard = config::RunFlagGuard::try_acquire(&SWITCH_RUNNING).ok_or("已有切换任务进行中")?;
+    if let Some(p) = &progress_fn {
+        p("正在检查目标账号授权…");
+    }
+    let initial = account::find_account(account_id).ok_or("目标账号不存在")?;
+    let id = account::get_str(&initial, "id").ok_or("目标账号缺少本地标识")?;
+    let login_guard = refresh::login_guard(&id).await;
+    let acc = account::find_account(&id).ok_or("目标账号已移除")?;
+    if acc["id"] != initial["id"]
+        || acc["uid"] != initial["uid"]
+        || account::variant_of(&acc) != account::variant_of(&initial)
+    {
+        return Err("目标账号已变更，请重新选择".into());
+    }
+    validate_target(&acc, config::now_ms())?;
+    // 本机加密信封必须由官方客户端解密，不向网络发送空凭据。
+    if !account::is_envelope(&acc, "access_token") {
+        credits::check_access(&acc).await?;
+    }
+    tokio::task::spawn_blocking(move || {
+        let _guards = (guard, login_guard);
+        switch_validated(
+            progress_fn.as_ref(),
+            &acc,
+            restart,
+            share_sessions,
+            &copy_session_ids,
+            &sync_selections,
+        )
+    })
+    .await
+    .map_err(|_| "切换任务意外中止".to_string())?
+}
+
+fn recheck_target(acc: &Value) -> Result<(), String> {
+    validate_target(acc, crate::modules::config::now_ms())?;
+    let id = account::get_str(acc, "id").ok_or("缺少账号标识")?;
+    if !account::find_account(&id).is_some_and(|a| account::same_login(&a, acc)) {
+        return Err("验证后账号发生变化，已取消写入，请重新选择".into());
+    }
+    Ok(())
+}
+
+fn switch_validated(
+    progress_fn: Option<&ProgressFn>,
+    acc: &Value,
     restart: bool,
     share_sessions: bool,
     copy_session_ids: &[String],
@@ -154,11 +242,10 @@ pub fn switch_account(
     };
 
     progress("开始切换账号…");
-    let acc =
-        account::find_account(account_id).ok_or_else(|| format!("账号不存在: {account_id}"))?;
+    recheck_target(acc)?;
     // 档位以账号自身为准：签名里的参数无法表达「用 A 档位操作 B 档位账号」。
-    let variant = account::variant_of(&acc);
-    let backup = auth_file::backup_auth_file(variant);
+    let variant = account::variant_of(acc);
+    let backup = auth_file::backup_for_switch(variant)?;
 
     let mut copy_report: Option<Value> = None;
     let mut session_report: Option<Value> = None;
@@ -200,7 +287,7 @@ pub fn switch_account(
             // 复制失败本身只记进报告、不阻断切换；但若本次留下了未完成的写入，
             // 会在复制与同步都跑完后统一暂停切换与启动（见下方 pending 差集检查）。
             copy_report = Some(
-                match session::copy_sessions_for_switch(&acc, copy_session_ids) {
+                match session::copy_sessions_for_switch(acc, copy_session_ids) {
                     Ok(report) => report,
                     // 档位锁被占用或无法建立互斥：此时可能另有会话写入正在进行，
                     // 不能当成普通复制失败后继续写认证并启动 App。锁失败文案前缀
@@ -221,7 +308,7 @@ pub fn switch_account(
             // 同步与复制顺序执行（同一把档位锁），不重复写入。
             progress("正在同步会话到目标账号…");
             sync_report = Some(
-                match session::sync_sessions_for_switch(&acc, sync_selections) {
+                match session::sync_sessions_for_switch(acc, sync_selections) {
                     Ok(report) => report,
                     Err(error)
                         if error.starts_with(LOCK_BUSY_MESSAGE_PREFIX)
@@ -271,16 +358,19 @@ pub fn switch_account(
         sync_report = sync;
     }
     progress("正在写入认证文件…");
-    auth_file::write_account_to_auth_file(&acc, variant)?;
-    if restart {
-        progress("正在启动 WorkBuddy…");
-        launch_workbuddy(variant, Some(&progress))?;
-    }
-    progress("切换完成");
+    recheck_target(acc)?;
+    auth_file::install_and_launch(acc, &auth_file::auth_file_path(variant), || {
+        if restart {
+            progress("正在启动 WorkBuddy…");
+            launch_workbuddy(variant, Some(&progress))?;
+        }
+        Ok(())
+    })?;
+    progress("已写入登录信息，请在 WorkBuddy 确认登录状态");
 
     let mut result = json!({
         "ok": true,
-        "account": account::account_display_name(&acc),
+        "account": account::account_display_name(acc),
         "variant": variant.as_str(),
         "backup": backup.map(|p| p.to_string_lossy().to_string()),
     });
@@ -515,5 +605,30 @@ mod tests {
         // 都没有写入意图：不产生任何报告（保持原有语义）。
         let (copy, sync) = reject_session_writes_without_restart(false, false);
         assert!(copy.is_none() && sync.is_none());
+    }
+
+    #[test]
+    fn validate_target_rejects_incomplete_expired_or_flagged_accounts() {
+        let now = crate::modules::config::now_ms();
+        for target in [
+            json!({"uid":"b","access_token":"test","needs_relogin":true}),
+            json!({"uid":"b","access_token":"test","expiresAt":now}),
+            json!({"uid":"b","access_token":"test","auth_raw":{"auth":{"expiresAt":"1"}}}),
+            json!({"uid":"b","access_token":" "}),
+            json!({"uid":"b","access_token":{"$wbEncrypted":1}}),
+            json!({"access_token":"test"}),
+        ] {
+            assert!(validate_target(&target, now).is_err());
+        }
+        assert!(validate_target(
+            &json!({"uid":"test","access_token":{"$wbEncrypted":1,"envelope":{"v":1}}}),
+            now
+        )
+        .is_ok());
+        assert!(validate_target(
+            &json!({"uid":"test","access_token":"test","expiresAt":now+60_000}),
+            now
+        )
+        .is_ok());
     }
 }

@@ -55,7 +55,7 @@ struct Assets;
 
 /// 切换进度缓存：webui 通过 GET /api/switch/progress 轮询。
 static SWITCH_PROGRESS: Mutex<Option<String>> = Mutex::new(None);
-static SWITCH_RUNNING: Mutex<bool> = Mutex::new(false);
+static SWITCH_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn router() -> Router {
     Router::new()
@@ -835,43 +835,34 @@ async fn api_switch(Json(body): Json<Value>) -> Response {
         Err(error) => return json_err(error, StatusCode::BAD_REQUEST),
     };
 
-    {
-        let mut running = SWITCH_RUNNING.lock().unwrap();
-        if *running {
-            return json_err("已有切换任务进行中".to_string(), StatusCode::CONFLICT);
-        }
-        *running = true;
-        *SWITCH_PROGRESS.lock().unwrap() = Some("开始切换账号…".to_string());
-    }
+    let Some(_guard) = config::RunFlagGuard::try_acquire(&SWITCH_RUNNING) else {
+        return json_err("已有切换任务进行中".to_string(), StatusCode::CONFLICT);
+    };
+    *SWITCH_PROGRESS.lock().unwrap() = Some("正在检查目标账号授权…".to_string());
 
     let progress: switch::ProgressFn = Box::new(|msg| {
         *SWITCH_PROGRESS.lock().unwrap() = Some(msg.to_string());
     });
 
-    let result = tokio::task::spawn_blocking(move || {
-        switch::switch_account(
-            Some(&progress),
-            &account_id,
-            restart,
-            share_sessions,
-            &copy_ids,
-            &sync_selections,
-        )
-    })
+    let result = switch::switch_account(
+        Some(progress),
+        &account_id,
+        restart,
+        share_sessions,
+        copy_ids,
+        sync_selections,
+    )
     .await;
 
-    *SWITCH_RUNNING.lock().unwrap() = false;
-
     match result {
-        Ok(Ok(v)) => json_ok(v),
-        Ok(Err(e)) => json_err(e, StatusCode::BAD_REQUEST),
-        Err(e) => json_err(e.to_string(), StatusCode::INTERNAL_SERVER_ERROR),
+        Ok(v) => json_ok(v),
+        Err(e) => json_err(e, StatusCode::BAD_REQUEST),
     }
 }
 
 async fn api_switch_progress() -> Response {
     let p = SWITCH_PROGRESS.lock().unwrap().clone();
-    let running = *SWITCH_RUNNING.lock().unwrap();
+    let running = SWITCH_RUNNING.load(std::sync::atomic::Ordering::SeqCst);
     json_ok(json!({ "running": running, "progress": p }))
 }
 
@@ -1563,7 +1554,10 @@ async fn api_refresh_token(Json(body): Json<Value>) -> Response {
     let Some(acc) = account::find_account(id) else {
         return json_err("账号不存在".to_string(), StatusCode::BAD_REQUEST);
     };
-    json_ok(refresh::refresh_account_token(acc).await)
+    match refresh::try_refresh(&acc).await {
+        Ok(fresh) => json_ok(account::account_meta(&fresh)),
+        Err(error) => json_err(error, StatusCode::BAD_REQUEST),
+    }
 }
 
 // ---------------------------------------------------------------------------

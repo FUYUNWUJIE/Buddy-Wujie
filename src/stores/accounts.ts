@@ -13,7 +13,7 @@ import type {
 } from "@/lib/types";
 
 /** In-flight credit fetches, shared so a remount does not start a second round. */
-const creditInflight = new Set<string>();
+const creditInflight = new Map<string, symbol>();
 /** 状态查询按档位各留一个在途请求，避免切档位时复用另一档位的结果。 */
 let statusInflight: { variant: WbVariant; promise: Promise<AppStatus> } | undefined;
 
@@ -84,7 +84,7 @@ interface AccountsState {
   /** Force-refresh credits. `silent` skips toolbar/card loading flicker (timer). */
   refreshCredits: (accountIds: string[], opts?: { silent?: boolean }) => Promise<void>;
   importLocal: () => Promise<AccountMeta>;
-  reconcileAccounts: () => Promise<void>;
+  reconcileAccounts: (renewedId?: string) => Promise<void>;
 }
 
 export const useAccountsStore = create<AccountsState>((set, get) => ({
@@ -165,13 +165,24 @@ export const useAccountsStore = create<AccountsState>((set, get) => ({
   async importLocal() {
     // 本机导入按当前档位读取对应登录态文件。
     const res = await api.importLocal(get().variant);
-    await get().reconcileAccounts();
+    await get().reconcileAccounts(res.account.id);
     return res.account;
   },
 
-  async reconcileAccounts() {
+  async reconcileAccounts(renewedId) {
     const { accounts } = await api.getAccounts();
-    set({ accounts });
+    // 同一 UID 重新授权会复用原记录 ID，不能继续展示上一次授权的 401。
+    if (!renewedId || !accounts.some((a) => a.id === renewedId)) {
+      set({ accounts });
+      return;
+    }
+    creditInflight.delete(renewedId);
+    const creditMap = { ...get().creditMap };
+    const creditUpdatedAtMap = { ...get().creditUpdatedAtMap };
+    delete creditMap[renewedId];
+    delete creditUpdatedAtMap[renewedId];
+    set({ accounts, creditMap, creditUpdatedAtMap });
+    void get().ensureCredits([renewedId]);
   },
 }));
 
@@ -185,7 +196,8 @@ async function loadCredits(accountIds: string[], force: boolean, silent: boolean
     : ids.filter((id) => state.creditMap[id] === undefined && !creditInflight.has(id));
   if (toFetch.length === 0) return;
 
-  for (const id of toFetch) creditInflight.add(id);
+  const request = Symbol();
+  for (const id of toFetch) creditInflight.set(id, request);
   if (!silent) {
     useAccountsStore.setState((s) => {
       const creditLoadingMap = { ...s.creditLoadingMap };
@@ -200,11 +212,12 @@ async function loadCredits(accountIds: string[], force: boolean, silent: boolean
   await Promise.all(
     toFetch.map(async (id) => {
       const result = await fetchCreditExpiry(id);
+      if (creditInflight.get(id) !== request) return;
       creditInflight.delete(id);
       useAccountsStore.setState((s) => ({
         creditMap: { ...s.creditMap, [id]: result },
         creditUpdatedAtMap: { ...s.creditUpdatedAtMap, [id]: Date.now() },
-        creditLoadingMap: silent ? s.creditLoadingMap : { ...s.creditLoadingMap, [id]: false },
+        creditLoadingMap: { ...s.creditLoadingMap, [id]: false },
       }));
     }),
   );

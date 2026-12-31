@@ -186,7 +186,7 @@ export function SwitchAccountDialog({ open, onOpenChange, account, onDone }: Pro
   async function doSwitch() {
     if (!account) return;
     setBusy(true);
-    setProgress("正在切换账号…");
+    setProgress("正在检查目标账号授权…");
     setError("");
     const requestedCopy = selected.size > 0;
     const requestedSync = syncSelections.length > 0;
@@ -232,8 +232,8 @@ export function SwitchAccountDialog({ open, onOpenChange, account, onDone }: Pro
       if (syncErrors.length > 0) parts.push(`会话同步失败 ${syncErrors.length} 个`);
       if (res.backup) parts.push(`备份: ${res.backup}`);
       // 成功清理：临时备份已回收，不再展示可还原路径；待清理项单独提示，不写进成功文案。
-      toast.success(`已切换至「${nickname}」`, {
-        description: parts.length ? parts.join("；") : `${variantAppName(accountVariant(account))} 已重启为目标账号。`,
+      toast.success(`已写入「${nickname}」的登录信息`, {
+        description: [`请在 ${variantAppName(accountVariant(account))} 中确认登录状态。`, ...parts].join(" "),
       });
       // 复制失败或被后端跳过时必须显式提示，不能静默当成成功。
       if (copyReport?.error) {
@@ -474,7 +474,7 @@ export function SwitchAccountDialog({ open, onOpenChange, account, onDone }: Pro
         <div className="flex max-h-[calc(min(90vh,100vh-2rem)-2px)] min-w-0 flex-col gap-4 p-6">
         <DialogHeader className="shrink-0">
           <DialogTitle>切换到「{account ? displayName(account) : "该账号"}」</DialogTitle>
-          <DialogDescription>切换时将重启 {variantAppName(accountVariant(account))}。</DialogDescription>
+          <DialogDescription>先检查目标账号，检查通过后再重启 {variantAppName(accountVariant(account))}。</DialogDescription>
         </DialogHeader>
 
         {busy && (

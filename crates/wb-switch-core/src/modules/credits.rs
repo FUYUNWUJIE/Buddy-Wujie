@@ -517,6 +517,59 @@ async fn post_with_fallback(account: &Value, paths: &[String], body: Value) -> V
     last
 }
 
+/// 复用已有只读查询，禁止在验证期间触发保活、轮换或写入。
+/// 只确认服务接受本次请求，不能代表客户端启动后一定能正常使用。
+pub(crate) async fn check_access(account: &Value) -> Result<(), String> {
+    let probe = async {
+        if is_enterprise_account(account) {
+            let mut working = account.clone();
+            if enterprise_id_of(account).is_none() {
+                let Some(id) = resolve_enterprise_id(account).await else {
+                    return json!({"code": -1});
+                };
+                working["enterpriseId"] = json!(id);
+            }
+            let url = format!("{}{ENTERPRISE_USAGE_PATH}", api_base_for(&working));
+            return post_with_account(&working, &url, json!({})).await;
+        }
+        let variant = variant_of(account);
+        if uses_three_endpoint_query(variant) {
+            let paths = variant.billing_paths(RESOURCE_SUMMARY_PATH);
+            let summary = post_with_fallback(account, &paths, json!({})).await;
+            let missing_packages = is_success(&summary) && !has_resource_packages(&summary);
+            if is_unauthorized(&summary) || !(is_route_missing(&summary) || missing_packages) {
+                return summary;
+            }
+        }
+        fetch_legacy_user_resource(account).await
+    };
+    let response = tokio::time::timeout(std::time::Duration::from_secs(12), probe)
+        .await
+        .map_err(|_| "授权检查超时，原登录未更改，请稍后重试")?;
+    validate_access_response(&response)
+}
+
+fn validate_access_response(response: &Value) -> Result<(), String> {
+    if is_unauthorized(response) {
+        return Err(
+            "目标账号未通过授权检查，已保留原登录。请在官方客户端确认该账号能正常使用后再重新授权"
+                .into(),
+        );
+    }
+    if !is_success(response)
+        || response["success"] == false
+        || response["ok"] == false
+        || !(has_resource_accounts(response)
+            || has_resource_packages(response)
+            || parse_enterprise_usage(response).is_some())
+        || response["data"]["success"] == false
+        || response_code(&response["data"]).is_some_and(|code| !matches!(code, 0 | 200))
+    {
+        return Err("暂时无法确认账号授权，原登录未更改。请检查网络或稍后重试".into());
+    }
+    Ok(())
+}
+
 struct NewResourceResponses {
     account: Value,
     summary: Value,
@@ -1875,5 +1928,22 @@ mod tests {
             enterprise_id_from_accounts(&json!({"code": 401, "message": "unauthorized"})),
             None
         );
+    }
+
+    #[test]
+    fn access_check_rejects_html_401_and_unknown_status_without_echoing_payload() {
+        for r in [
+            json!({"code":401,"message":"401 Authorization Required private"}),
+            json!({"code":-1,"message":"private"}),
+            json!({"code":200,"data":{"code":403}}),
+            json!({"code":0,"success":false,"data":{}}),
+            json!({"code":0,"data":{}}),
+            Value::Null,
+        ] {
+            assert!(!validate_access_response(&r)
+                .unwrap_err()
+                .contains("private"));
+        }
+        assert!(validate_access_response(&json!({"code":0,"data":{"Accounts":[]}})).is_ok());
     }
 }

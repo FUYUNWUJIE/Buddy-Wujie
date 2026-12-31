@@ -6,9 +6,9 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
-use crate::modules::account;
-use crate::modules::config::{http_request, norm_ts, now_ms, now_secs, OAUTH_TIMEOUT_SECONDS};
+use crate::modules::config::{http_request, now_ms, now_secs, OAUTH_TIMEOUT_SECONDS};
 use crate::modules::variant::WbVariant;
+use crate::modules::{account, credits, refresh::expiry};
 
 struct OAuthInfo {
     /// 发起登录时的档位：轮询必须沿用该档位拼域名与 `platform`，否则会拿着
@@ -67,12 +67,7 @@ pub async fn oauth_start(variant: WbVariant) -> Result<Value, String> {
         .unwrap_or("")
         .to_string();
     if state.is_empty() {
-        let snippet = serde_json::to_string(&resp)
-            .unwrap_or_default()
-            .chars()
-            .take(300)
-            .collect::<String>();
-        return Err(format!("auth/state 响应缺少 state: {snippet}"));
+        return Err("未能发起登录，请检查网络后重试".into());
     }
     let auth_url = data
         .get("authUrl")
@@ -131,6 +126,21 @@ fn domain_mismatch_error(variant: WbVariant, domain: &str) -> Option<String> {
     ))
 }
 
+fn checked_profile(response: &Value) -> Result<&Value, String> {
+    let code = response
+        .get("code")
+        .and_then(|v| v.as_i64().or_else(|| v.as_str()?.parse().ok()));
+    let data = &response["data"];
+    if (response.get("code").is_some() && !matches!(code, Some(0 | 200)))
+        || response["success"] == false
+        || response["ok"] == false
+        || account::get_str(data, "uid").is_none()
+    {
+        return Err("扫码后未能验证账号身份，未保存或覆盖任何账号，请重新授权".into());
+    }
+    Ok(data)
+}
+
 /// 轮询一次官方 token 接口。成功则拉取账号信息并入库。
 pub async fn oauth_poll(login_id: &str) -> Value {
     let (state, variant) = {
@@ -152,20 +162,18 @@ pub async fn oauth_poll(login_id: &str) -> Value {
 
     let url = oauth_token_url(variant, &state);
     let resp = http_request(&url, "GET", None, None).await;
-    let code = resp.get("code").and_then(|v| v.as_i64()).unwrap_or(-1);
-    if code != 0 && code != 200 {
+    let code = resp
+        .get("code")
+        .and_then(|v| v.as_i64().or_else(|| v.as_str()?.parse().ok()));
+    if !matches!(code, Some(0 | 200)) || resp["success"] == false || resp["ok"] == false {
         return json!({"done": false});
     }
     let data = resp.get("data").cloned().unwrap_or_else(|| json!({}));
-    let access_token = data
-        .get("accessToken")
-        .and_then(|v| v.as_str())
-        .or_else(|| data.get("access_token").and_then(|v| v.as_str()))
-        .unwrap_or("")
-        .to_string();
-    if access_token.is_empty() {
+    let Some(access_token) =
+        account::get_str(&data, "accessToken").or_else(|| account::get_str(&data, "access_token"))
+    else {
         return json!({"done": false});
-    }
+    };
 
     let domain = data.get("domain").and_then(|v| v.as_str()).unwrap_or("");
     if let Some(error) = domain_mismatch_error(variant, domain) {
@@ -183,7 +191,19 @@ pub async fn oauth_poll(login_id: &str) -> Value {
         headers.insert("X-Domain".to_string(), domain.to_string());
     }
     let acc_resp = http_request(&account_url, "GET", None, Some(&headers)).await;
-    let acc_data = acc_resp.get("data").cloned().unwrap_or_else(|| json!({}));
+    let acc_data = match checked_profile(&acc_resp) {
+        Ok(profile) => profile,
+        Err(error) => return fail_oauth(login_id, error),
+    };
+
+    if account::get_str(&data, "uid")
+        .is_some_and(|uid| Some(uid) != account::get_str(acc_data, "uid"))
+    {
+        return fail_oauth(
+            login_id,
+            "扫码授权和账号身份不一致，未修改账号，请重新授权".into(),
+        );
+    }
 
     let profile_domain = acc_data
         .get("domain")
@@ -201,26 +221,32 @@ pub async fn oauth_poll(login_id: &str) -> Value {
         .get("nickname")
         .and_then(|v| v.as_str())
         .map(|s| s.to_string());
-    let email = oauth_profile_email(&acc_data);
+    let email = oauth_profile_email(acc_data);
 
-    let expires_at = norm_ts(data.get("expiresAt").or_else(|| data.get("expires_at")));
-    let expires_at = match expires_at {
-        Some(v) => Some(v),
-        None => data
-            .get("expiresIn")
-            .and_then(|v| v.as_i64())
-            .map(|e| now_ms() + e * 1000),
-    };
-    let refresh_expires_at = norm_ts(
-        data.get("refreshExpiresAt")
-            .or_else(|| data.get("refresh_expires_at")),
+    let now = now_ms();
+    let expires_at = expiry(&data, "expiresAt", "expires_at", "expiresIn", now);
+    let refresh_expires_at = expiry(
+        &data,
+        "refreshExpiresAt",
+        "refresh_expires_at",
+        "refreshExpiresIn",
+        now,
     );
-    let refresh_expires_at = match refresh_expires_at {
-        Some(v) => Some(v),
-        None => data
-            .get("refreshExpiresIn")
-            .and_then(|v| v.as_i64())
-            .map(|e| now_ms() + e * 1000),
+    let refresh_token = account::get_str(&data, "refreshToken")
+        .or_else(|| account::get_str(&data, "refresh_token"));
+    if expires_at.is_some_and(|e| e <= now)
+        || refresh_expires_at.is_some_and(|e| e <= now)
+        || refresh_token.is_none()
+    {
+        return fail_oauth(
+            login_id,
+            "扫码授权不完整或已过期，未修改账号，请重新授权".into(),
+        );
+    }
+    let domain = if domain.trim().is_empty() {
+        profile_domain
+    } else {
+        domain
     };
 
     let account = json!({
@@ -231,9 +257,7 @@ pub async fn oauth_poll(login_id: &str) -> Value {
         "enterpriseName": acc_data.get("enterpriseName"),
         "enterpriseId": acc_data.get("enterpriseId"),
         "access_token": access_token,
-        "refresh_token": data.get("refreshToken").and_then(|v| v.as_str())
-            .or_else(|| data.get("refresh_token").and_then(|v| v.as_str()))
-            .map(|s| s.to_string()),
+        "refresh_token": refresh_token,
         "token_type": data.get("tokenType").and_then(|v| v.as_str())
             .or_else(|| data.get("token_type").and_then(|v| v.as_str()))
             .unwrap_or("Bearer")
@@ -245,9 +269,16 @@ pub async fn oauth_poll(login_id: &str) -> Value {
         "refreshExpiresAt": refresh_expires_at,
         "auth_raw": data,
         "profile_raw": acc_data,
-        "createdAt": now_ms(),
+        "createdAt": now,
+        "authorizedAt": now,
     });
 
+    if let Err(error) = credits::check_access(&account).await {
+        return fail_oauth(login_id, error);
+    }
+    if expires_at.is_some_and(|exp| exp <= now_ms()) {
+        return fail_oauth(login_id, "扫码授权已过期，请重新登录".into());
+    }
     let account = match account::save_collected_account(account) {
         Ok(saved) => saved,
         Err(error) => {
@@ -382,5 +413,18 @@ mod tests {
         assert!(domain_mismatch_error(WbVariant::Cn, "www.codebuddy.cn").is_none());
         assert!(domain_mismatch_error(WbVariant::Cn, "www.workbuddy.cn").is_none());
         assert!(domain_mismatch_error(WbVariant::Cn, "").is_none());
+    }
+
+    #[test]
+    fn incomplete_profile_is_not_a_login() {
+        for response in [
+            json!({"code":401,"data":{"uid":"old"}}),
+            json!({"code":0,"data":{"uid":" "}}),
+            json!({"code":0}),
+            json!({"success":false,"data":{"uid":"old"}}),
+        ] {
+            assert!(checked_profile(&response).is_err());
+        }
+        assert!(checked_profile(&json!({"code":0,"data":{"uid":"new"}})).is_ok());
     }
 }

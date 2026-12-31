@@ -58,7 +58,9 @@ export function OAuthLoginDialog({ open, onOpenChange, variant = DEFAULT_VARIANT
 
   // 打开时重置
   useEffect(() => {
-    if (open) {
+    if (!open) {
+      setLoginId(null);
+    } else {
       setBusy(false);
       setLoginId(null);
       setUri("");
@@ -70,18 +72,20 @@ export function OAuthLoginDialog({ open, onOpenChange, variant = DEFAULT_VARIANT
 
   // 轮询采集结果
   useEffect(() => {
-    if (!loginId) return;
+    if (!open || !loginId) return;
     let timer: number | undefined;
     let cancelled = false;
 
     const poll = async () => {
       try {
         const res = await api.oauthStatus(loginId);
+        if (cancelled) return;
         if (res.done) {
           if (res.result) {
-            await reconcileAccounts();
+            await reconcileAccounts(res.result.id);
             if (!cancelled) setResult(res.result);
           } else if (!cancelled) {
+            setLoginId(null);
             setError(res.error || "登录失败");
           }
           if (timer !== undefined) window.clearInterval(timer);
@@ -89,7 +93,10 @@ export function OAuthLoginDialog({ open, onOpenChange, variant = DEFAULT_VARIANT
         }
         timer = window.setTimeout(poll, 1500);
       } catch (e) {
-        if (!cancelled) setError(api.asError(e));
+        if (!cancelled) {
+          setLoginId(null);
+          setError(api.asError(e));
+        }
         if (timer !== undefined) window.clearInterval(timer);
       }
     };
@@ -99,7 +106,7 @@ export function OAuthLoginDialog({ open, onOpenChange, variant = DEFAULT_VARIANT
       cancelled = true;
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [loginId, reconcileAccounts]);
+  }, [open, loginId, reconcileAccounts]);
 
   async function start() {
     setBusy(true);
